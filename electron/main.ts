@@ -343,6 +343,25 @@ if (!gotSingleInstanceLock) {
       if (result.canceled || !result.filePaths[0]) return null;
       return registerOcrFolder(result.filePaths[0]);
     });
+    ipcMain.handle('facebook:select-folder', async event => {
+      if (!isTrustedAppSender(event.sender)) throw new Error('Unauthorized sender');
+      const options: Electron.OpenDialogOptions = {
+        title: 'Chọn thư mục chứa Video & Ảnh bìa',
+        properties: ['openDirectory'],
+      };
+      const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+      return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+    });
+    ipcMain.handle('facebook:select-txt', async event => {
+      if (!isTrustedAppSender(event.sender)) throw new Error('Unauthorized sender');
+      const options: Electron.OpenDialogOptions = {
+        title: 'Chọn file .txt chứa mô tả',
+        properties: ['openFile'],
+        filters: [{ name: 'Text Files', extensions: ['txt'] }],
+      };
+      const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+      return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
+    });
     ipcMain.handle('ocr:drop-folder', (event, paths) => {
       if (!isTrustedAppSender(event.sender)) throw new Error('Unauthorized sender');
       if (!Array.isArray(paths) || paths.length !== 1) throw new Error('Hãy kéo một folder ảnh vào đây');

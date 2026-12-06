@@ -61,3 +61,9 @@ contextBridge.exposeInMainWorld('electron', {
     onError: (listener: (status: UpdateStatus) => void) => onUpdate('update:error', listener),
   },
 });
+
+contextBridge.exposeInMainWorld('desktopFacebook', {
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
+  selectFolder: () => ipcRenderer.invoke('facebook:select-folder') as Promise<string | null>,
+  selectTxt: () => ipcRenderer.invoke('facebook:select-txt') as Promise<string | null>,
+});

@@ -10,6 +10,7 @@ import { ScriptConverterPage } from './pages/ScriptConverterPage';
 import { QuotaPage } from './pages/QuotaPage';
 import { ImageOcrPage } from './pages/ImageOcrPage';
 import { AudioToolsPage } from './pages/AudioToolsPage';
+import { FacebookPage } from './pages/FacebookPage';
 
 export function App() {
   return (
@@ -21,6 +22,7 @@ export function App() {
           <Route path="/instagram" element={<InstagramPage />} />
           <Route path="/tiktok" element={<TikTokPage />} />
           <Route path="/pinterest" element={<PinterestPage />} />
+          <Route path="/facebook" element={<FacebookPage />} />
           <Route path="/dashboard/quota" element={<QuotaPage />} />
           <Route path="/quota" element={<QuotaPage />} />
           <Route path="/image-to-text" element={<ImageOcrPage />} />

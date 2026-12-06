@@ -6,6 +6,7 @@ import { YouTubeChannelJobs } from './youtube-channel-jobs';
 import { instagramService } from './instagram.service';
 import { tiktokService } from './tiktok.service';
 import { pinterestService } from './pinterest.service';
+import { facebookService } from './facebook.service';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -368,6 +369,208 @@ apiRouter.get('/pinterest/accounts/:username/check-token', async (req: Request, 
     res.status(404).json({ success: false, message: error.message });
   }
 });
+
+// =================== Facebook Fanpage Video & Schedule ===================
+const fbVideoUpload = multer({
+  dest: UPLOADS_DIR,
+  limits: { fileSize: 10 * 1024 * 1024 * 1024 }, // 10GB
+});
+
+apiRouter.get('/facebook/status', (_req: Request, res: Response) => {
+  res.json({ success: true, data: facebookService.getStatus() });
+});
+
+apiRouter.post('/facebook/config', (req: Request, res: Response) => {
+  try {
+    const { appId, appSecret } = req.body;
+    const data = facebookService.saveAppCredentials(
+      String(appId || ''),
+      String(appSecret || '')
+    );
+    res.json({ success: true, data });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+apiRouter.get('/facebook/auth-url', (_req: Request, res: Response) => {
+  try {
+    const url = facebookService.getAuthUrl();
+    res.json({ success: true, url });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+apiRouter.get('/facebook/callback', async (req: Request, res: Response) => {
+  const code = req.query.code;
+  const errDesc = req.query.error_description || req.query.error;
+  if (errDesc) {
+    return res
+      .status(400)
+      .send(`<h2>Kết nối Facebook thất bại</h2><p>${String(errDesc)}</p>`);
+  }
+  if (typeof code !== 'string' || !code) {
+    return res.status(400).send('<h2>Thiếu mã xác thực (code) từ Facebook</h2>');
+  }
+  try {
+    const pages = await facebookService.handleOAuthCallback(code);
+    const pageNames = pages.map((p) => p.name).join(', ') || 'Chưa có Fanpage';
+    res.send(`
+      <html>
+        <body style="font-family: sans-serif; text-align: center; padding: 48px;">
+          <h2>Kết nối Facebook thành công!</h2>
+          <p>Đã tìm thấy ${pages.length} Fanpage: <strong>${pageNames}</strong></p>
+          <p>Bạn có thể đóng tab này và quay lại ứng dụng.</p>
+          <script>setTimeout(() => window.close(), 1500);</script>
+        </body>
+      </html>
+    `);
+  } catch (error: any) {
+    res.status(400).send(`<h2>Lỗi xử lý OAuth</h2><p>${error.message}</p>`);
+  }
+});
+
+apiRouter.post('/facebook/select-page', (req: Request, res: Response) => {
+  try {
+    const { pageId } = req.body;
+    if (typeof pageId !== 'string' || !pageId.trim()) {
+      return res.status(400).json({ success: false, message: 'Thiếu pageId' });
+    }
+    const result = facebookService.selectPage(pageId.trim());
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+apiRouter.post('/facebook/exchange-token', async (req: Request, res: Response) => {
+  try {
+    const { userToken } = req.body;
+    if (typeof userToken !== 'string' || !userToken.trim()) {
+      return res.status(400).json({ success: false, message: 'Thiếu userToken' });
+    }
+    const result = await facebookService.exchangeUserToken(userToken);
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+apiRouter.post('/facebook/scan-batch', async (req: Request, res: Response) => {
+  try {
+    const { folderPath, txtPath, startNumber, count } = req.body;
+    const items = await facebookService.scanBatch({
+      folderPath: String(folderPath || ''),
+      txtPath: String(txtPath || ''),
+      startNumber: Number(startNumber || 1),
+      count: Number(count || 10),
+    });
+    res.json({ success: true, data: items });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+apiRouter.get('/facebook/videos', async (_req: Request, res: Response) => {
+  try {
+    const videos = await facebookService.listVideos();
+    res.json({ success: true, data: videos });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+apiRouter.post(
+  '/facebook/schedule-video',
+  fbVideoUpload.fields([
+    { name: 'video', maxCount: 1 },
+    { name: 'thumb', maxCount: 1 },
+  ]),
+  async (req: Request, res: Response) => {
+    const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
+    const file = files?.video?.[0];
+    const thumbFile = files?.thumb?.[0];
+    const directVideoPath =
+      typeof req.body.videoPath === 'string' && req.body.videoPath.trim()
+        ? req.body.videoPath.trim()
+        : '';
+    const directThumbPath =
+      typeof req.body.thumbPath === 'string' && req.body.thumbPath.trim()
+        ? req.body.thumbPath.trim()
+        : '';
+
+    const resolvedVideoPath = directVideoPath || file?.path || '';
+    const resolvedThumbPath = directThumbPath || thumbFile?.path || '';
+
+    try {
+      if (!resolvedVideoPath || !fs.existsSync(resolvedVideoPath)) {
+        return res.status(400).json({ success: false, message: 'Vui lòng chọn file video hợp lệ' });
+      }
+      if (resolvedThumbPath && !fs.existsSync(resolvedThumbPath)) {
+        return res.status(400).json({ success: false, message: 'Không tìm thấy file ảnh bìa' });
+      }
+      const published = req.body.published === 'true' || req.body.published === true;
+      const isAiGenerated = req.body.isAiGenerated === 'true' || req.body.isAiGenerated === true;
+      const scheduledPublishTime = req.body.scheduledPublishTime
+        ? Number(req.body.scheduledPublishTime)
+        : undefined;
+
+      const mode =
+        req.body.mode === 'publish' || req.body.mode === 'draft' || req.body.mode === 'schedule'
+          ? req.body.mode
+          : published
+            ? 'publish'
+            : 'schedule';
+
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.flushHeaders?.();
+
+      const writeEvent = (payload: Record<string, any>) => {
+        if (!res.writableEnded) {
+          res.write(JSON.stringify(payload) + '\n');
+        }
+      };
+
+      const result = await facebookService.scheduleVideo({
+        filePath: resolvedVideoPath,
+        originalName: file?.originalname || path.basename(resolvedVideoPath),
+        thumbPath: resolvedThumbPath || undefined,
+        thumbOriginalName:
+          thumbFile?.originalname ||
+          (resolvedThumbPath ? path.basename(resolvedThumbPath) : undefined),
+        isAiGenerated,
+        pageId: typeof req.body.pageId === 'string' ? req.body.pageId.trim() : undefined,
+        title: req.body.title,
+        description: req.body.description,
+        published,
+        mode,
+        scheduledPublishTime,
+        onProgress: (info) => {
+          writeEvent({ type: 'progress', ...info });
+        },
+      });
+
+      writeEvent({ type: 'done', success: true, data: result });
+      res.end();
+    } catch (error: any) {
+      if (res.headersSent) {
+        res.write(JSON.stringify({ type: 'error', success: false, message: error.message }) + '\n');
+        res.end();
+      } else {
+        res.status(400).json({ success: false, message: error.message });
+      }
+    } finally {
+      if (file?.path) {
+        fs.promises.unlink(file.path).catch(() => {});
+      }
+      if (thumbFile?.path) {
+        fs.promises.unlink(thumbFile.path).catch(() => {});
+      }
+    }
+  }
+);
 
 // Keep upload validation errors in the same JSON contract as the API.
 apiRouter.use((error: any, _req: Request, res: Response, next: import('express').NextFunction) => {
