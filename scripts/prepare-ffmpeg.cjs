@@ -7,9 +7,9 @@ const JSZip = require('jszip');
 
 // Fixed release + digest: never download a moving "latest" asset for an installer.
 const asset = {
-  version: 'N-127511-g01cf1a5396',
-  url: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-10-13-20-20/ffmpeg-N-127511-g01cf1a5396-win64-gpl.zip',
-  sha256: 'cc4c8f3e15b317be771bce75e4f7cba40ab89991cf1a6bfc4c9385e3ae50baec',
+  version: 'N-129585-g292e7e1b8f',
+  url: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/autobuild-2026-12-05-21-57/ffmpeg-N-129585-g292e7e1b8f-win64-gpl.zip',
+  sha256: '331d284468d55c3646972098b2d4807655547202f6941391ca5c5c15163ddc4f',
 };
 const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const files = ['ffmpeg.exe', 'ffprobe.exe'];
